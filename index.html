@@ -45,6 +45,20 @@ dialog input{width:100%;font-size:22px;padding:12px;border-radius:12px;border:1p
 .btns{display:flex;gap:10px}
 .btns button{flex:1;padding:12px;border-radius:12px;background:var(--line)}
 .btns .ok{background:var(--acc);color:#111;font-weight:600}
+.row{cursor:pointer}
+.ed{padding:6px 8px;color:var(--mut);font-size:15px}
+.vl{padding:2px 0 8px}
+.vi{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);color:inherit;text-decoration:none}
+.vi img,.vi .ph{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--line);flex:none}
+.vt{flex:1;min-width:0;font-size:14px;line-height:1.3}.vt b{font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vt small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.vv{font-weight:600;font-size:15px;text-align:right}
+.vv small{display:block;color:var(--mut);font-weight:400;font-size:11px}
+.more{width:100%;color:var(--acc);padding:8px;font-size:14px}
+.sort{display:flex;gap:8px;margin-bottom:12px}
+.sort button{flex:1;padding:8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--mut)}
+.sort button.on{color:var(--acc);border-color:#3a3215}
+.err{color:#ff8a8a;font-size:12px;margin:0 0 12px}
 .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:18px}
 .foot button{color:var(--acc);padding:6px}
 </style>
@@ -55,8 +69,10 @@ dialog input{width:100%;font-size:22px;padding:12px;border-radius:12px;border:1p
   <div class="upd" id="upd"></div>
 </header>
 <div class="total" id="total"></div>
+<div class="sort"><button data-s="date" class="on">En yeni videolar</button><button data-s="views">En çok izlenen</button></div>
+<div id="err"></div>
 <div id="list"></div>
-<div class="foot"><button id="refresh">Yenile</button> · Sayıya dokun, elle gir/düzelt</div>
+<div class="foot"><button id="refresh">Yenile</button> · Satıra dokun: videolar · ✎: elle gir</div>
 
 <dialog id="dlg">
   <form method="dialog">
@@ -81,30 +97,44 @@ const manual = JSON.parse(localStorage.getItem(LS) || "{}");
 const save = () => localStorage.setItem(LS, JSON.stringify(manual));
 const today = () => new Date().toISOString().slice(0,10);
 const fmt = n => new Intl.NumberFormat("tr-TR",{notation:n>=10000?"compact":"standard",maximumFractionDigits:1}).format(n);
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fdate = d => d ? new Date(d).toLocaleDateString("tr-TR",{day:"numeric",month:"short",year:"numeric"}) : "";
 
-let cfg, stats;
+let cfg, stats, sortBy = "date";
+const open = new Set();       // açık hesaplar
+const shown = {};             // hesap başına gösterilen video sayısı
 
 async function load(){
   cfg = await (await fetch("channels.json",{cache:"no-store"})).json();
-  try { stats = await (await fetch("data/stats.json",{cache:"no-store"})).json(); }
+  try { stats = await (await fetch("stats.json",{cache:"no-store"})).json(); }
   catch { stats = {updated:null,accounts:{}}; }
   render();
 }
 
-// Bir hesap için {views, delta, label, auto} döndürür
 function get(key){
   const a = stats.accounts[key], m = manual[key];
   const mh = m?.history || [];
   if (a && a.views != null && (!m || a.at?.slice(0,10) > m.history.at(-1).d)) {
     const h = a.history || [];
     const delta = h.length > 1 ? h.at(-1).v - h.at(-2).v : null;
-    return {views:a.views, delta, label:a.label, auto:true};
+    return {views:a.views, delta, label:a.label, auto:true, videos:a.videos||[]};
   }
   if (m && mh.length) {
     const delta = mh.length > 1 ? mh.at(-1).v - mh.at(-2).v : null;
-    return {views:mh.at(-1).v, delta, label:"elle girildi", auto:false};
+    return {views:mh.at(-1).v, delta, label:"elle girildi", auto:false, videos:[]};
   }
   return null;
+}
+
+function videosHtml(key, g){
+  const list = [...g.videos].sort((x,y) => sortBy==="views" ? y.views-x.views : new Date(y.date)-new Date(x.date));
+  const n = shown[key] ||= 10;
+  const items = list.slice(0,n).map(v => `<a class="vi" href="${esc(v.url)}" target="_blank" rel="noopener">
+    ${v.thumb ? `<img src="${esc(v.thumb)}" loading="lazy" alt="">` : `<div class="ph"></div>`}
+    <div class="vt"><b>${esc(v.title)}</b><small>${fdate(v.date)}${v.likes!=null?` · ♥ ${fmt(v.likes)}`:""}${v.comments!=null?` · 💬 ${fmt(v.comments)}`:""}</small></div>
+    <div class="vv">${fmt(v.views)}<small>izlenme</small></div></a>`).join("");
+  const more = list.length > n ? `<button class="more" data-more="${key}">Daha fazla göster (${list.length-n})</button>` : "";
+  return `<div class="vl">${items}${more}</div>`;
 }
 
 function render(){
@@ -123,14 +153,16 @@ function render(){
       const key = `${ch.id}.${p}`, g = get(key);
       if (g) { sum += g.views; perPlat[p] += g.views; if (g.delta != null) { grandD += g.delta; hasD = true; } }
       const who = acc.handle ? "@"+acc.handle : "@"+acc.username;
-      rows += `<button class="row" data-key="${key}" data-t="${ch.name} · ${PLAT[p].n}">
+      const hasV = g && g.videos.length;
+      rows += `<div class="row" data-key="${key}" data-t="${esc(ch.name)} · ${PLAT[p].n}" data-vid="${hasV?1:0}">
         <span class="dot" style="background:${PLAT[p].c}"></span>
-        <span class="nm">${PLAT[p].n}${g ? `<span class="tag">${g.auto ? "otomatik" : "elle"}</span>` : ""}<small>${who}${g ? " · " + g.label : ""}</small></span>
-        <span class="v ${g?"":"none"}">${g ? fmt(g.views) + (g.delta ? `<small>${g.delta>0?"+":""}${fmt(g.delta)}</small>` : "") : "Giriş yap"}</span>
-      </button>`;
+        <span class="nm">${PLAT[p].n}${g ? `<span class="tag">${g.auto ? "otomatik" : "elle"}</span>` : ""}<small>${who}${g ? " · " + g.label : ""}${hasV ? ` · ${open.has(key)?"▾":"▸"} ${g.videos.length} video` : ""}</small></span>
+        <span class="v ${g?"":"none"}">${g ? fmt(g.views) + (g.delta ? `<small>${g.delta>0?"+":""}${fmt(g.delta)}</small>` : "") : "Veri yok"}</span>
+        <button class="ed" data-edit="${key}" aria-label="Elle gir">✎</button>
+      </div>` + (hasV && open.has(key) ? videosHtml(key, g) : "");
     }
     grand += sum;
-    card.innerHTML = `<h2>${ch.name}<span>${fmt(sum)}</span></h2>${rows}`;
+    card.innerHTML = `<h2>${esc(ch.name)}<span>${fmt(sum)}</span></h2>${rows}`;
     list.appendChild(card);
   }
 
@@ -141,21 +173,34 @@ function render(){
   document.getElementById("upd").textContent = stats.updated
     ? "Güncelleme\n" + new Date(stats.updated).toLocaleString("tr-TR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})
     : "Henüz otomatik veri yok";
+  const er = document.getElementById("err");
+  er.innerHTML = (stats.errors||[]).map(e=>`<p class="err">⚠ ${esc(e)}</p>`).join("");
+  document.querySelectorAll(".sort button").forEach(b => b.classList.toggle("on", b.dataset.s === sortBy));
 }
 
-// elle giriş
+// elle giriş penceresi
 const dlg = document.getElementById("dlg"), di = document.getElementById("di");
 let curKey = null;
-document.getElementById("list").addEventListener("click", e => {
-  const r = e.target.closest(".row"); if (!r) return;
-  curKey = r.dataset.key;
-  document.getElementById("dt").textContent = r.dataset.t;
+function openEdit(row){
+  curKey = row.dataset.key;
+  document.getElementById("dt").textContent = row.dataset.t;
   const g = get(curKey);
   document.getElementById("dh").textContent = g?.auto
     ? "Bu sayı otomatik geliyor. Elle girersen, yeni otomatik veri gelene kadar bu geçerli olur."
     : "Hesabın toplam izlenme sayısını gir.";
   di.value = g && !g.auto ? g.views : "";
   dlg.showModal(); di.focus();
+}
+document.getElementById("list").addEventListener("click", e => {
+  const more = e.target.closest("[data-more]");
+  if (more) { shown[more.dataset.more] += 20; return render(); }
+  if (e.target.closest("a.vi")) return;
+  const ed = e.target.closest("[data-edit]");
+  const row = e.target.closest(".row"); if (!row) return;
+  if (ed || row.dataset.vid !== "1") return openEdit(row);
+  const k = row.dataset.key;
+  open.has(k) ? open.delete(k) : open.add(k);
+  render();
 });
 dlg.addEventListener("close", () => {
   if (dlg.returnValue !== "ok") return;
@@ -166,6 +211,10 @@ dlg.addEventListener("close", () => {
   m.history.push({d:today(), v});
   m.history = m.history.slice(-400);
   save(); render();
+});
+document.querySelector(".sort").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  sortBy = b.dataset.s; render();
 });
 document.getElementById("refresh").onclick = load;
 
