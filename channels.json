@@ -4,27 +4,48 @@
       "id": "nedenmis",
       "name": "Nedenmiş",
       "accounts": {
-        "youtube": { "handle": "Nedenmişş" },
-        "instagram": { "username": "nedenmiis", "userId": "" },
-        "tiktok": { "username": "nedenmiiis" }
+        "youtube": {
+          "handle": "Nedenmişş"
+        },
+        "instagram": {
+          "username": "nedenmiis",
+          "userId": ""
+        },
+        "tiktok": {
+          "username": "nedenmiiis"
+        }
       }
     },
     {
       "id": "cluepapertr",
       "name": "cluepapertr",
       "accounts": {
-        "youtube": { "handle": "cluepapertr" },
-        "instagram": { "username": "cluepapertr", "userId": "" },
-        "tiktok": { "username": "cluepapertr" }
+        "youtube": {
+          "handle": "cluepapertr"
+        },
+        "instagram": {
+          "username": "cluepapertr",
+          "userId": ""
+        },
+        "tiktok": {
+          "username": "cluepapertr"
+        }
       }
     },
     {
       "id": "soncumle",
       "name": "Son Cümle",
       "accounts": {
-        "youtube": { "handle": "" },
-        "instagram": { "username": "ssoncumle", "userId": "" },
-        "tiktok": { "username": "" }
+        "youtube": {
+          "handle": "ssoncumle"
+        },
+        "instagram": {
+          "username": "ssoncumle",
+          "userId": ""
+        },
+        "tiktok": {
+          "username": "hikaye.dosyasi"
+        }
       }
     }
   ]
