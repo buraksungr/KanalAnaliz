@@ -1,0 +1,40 @@
+name: Sayıları güncelle
+on:
+  schedule:
+    - cron: "17 5 * * *"   # her gün 08:17 (Türkiye)
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Çek
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          IG_TOKEN_NEDENMIS: ${{ secrets.IG_TOKEN_NEDENMIS }}
+          IG_TOKEN_CLUEPAPERTR: ${{ secrets.IG_TOKEN_CLUEPAPERTR }}
+          IG_TOKEN_SONCUMLE: ${{ secrets.IG_TOKEN_SONCUMLE }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_NEDENMIS: ${{ secrets.TIKTOK_REFRESH_NEDENMIS }}
+          TIKTOK_REFRESH_CLUEPAPERTR: ${{ secrets.TIKTOK_REFRESH_CLUEPAPERTR }}
+          TIKTOK_REFRESH_SONCUMLE: ${{ secrets.TIKTOK_REFRESH_SONCUMLE }}
+        run: node fetch.mjs
+      - name: TikTok yenileme anahtarlarını sakla
+        if: ${{ hashFiles('.secrets-out/*') != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          for f in .secrets-out/*; do
+            gh secret set "$(basename "$f")" --repo "$GITHUB_REPOSITORY" < "$f"
+          done
+      - name: Kaydet
+        run: |
+          git config user.name "izlenme-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add stats.json
+          git diff --staged --quiet || (git commit -m "Sayılar güncellendi" && git push)
