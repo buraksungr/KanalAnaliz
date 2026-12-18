@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="İzlenme">
+<meta name="theme-color" content="#0e0f13">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>İzlenme Takip</title>
+<style>
+:root{--bg:#0e0f13;--card:#171921;--line:#262935;--tx:#f2f3f7;--mut:#8b90a3;--acc:#ffd23f;--up:#4ade80;
+--yt:#ff4d4d;--ig:#e1306c;--tt:#25f4ee}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;
+padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px}
+h1{font-size:22px;margin:0}
+.upd{white-space:pre-line;color:var(--mut);font-size:12px;text-align:right}
+button{font:inherit;color:inherit;background:none;border:0}
+.total{background:linear-gradient(135deg,#2a2410,#171921);border:1px solid #3a3215;border-radius:18px;padding:18px;margin-bottom:14px}
+.total small{color:var(--mut);display:block;font-size:13px}
+.total b{font-size:38px;color:var(--acc);letter-spacing:-1px}
+.total .d{color:var(--up);font-size:14px;margin-left:8px}
+.pf{display:flex;gap:10px;margin-top:10px;font-size:13px;color:var(--mut);flex-wrap:wrap}
+.pf i{font-style:normal}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between}
+.card h2 span{color:var(--acc)}
+.row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 0;border-top:1px solid var(--line);text-align:left}
+.row:first-of-type{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.nm{flex:1}
+.nm small{display:block;color:var(--mut);font-size:12px}
+.v{font-size:19px;font-weight:600;text-align:right}
+.v small{display:block;font-size:12px;font-weight:400;color:var(--up)}
+.v.none{color:var(--mut);font-size:14px;font-weight:400}
+.tag{font-size:10px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:20px;padding:20px;width:min(92vw,360px)}
+dialog::backdrop{background:#000a}
+dialog input{width:100%;font-size:22px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);margin:12px 0}
+.btns{display:flex;gap:10px}
+.btns button{flex:1;padding:12px;border-radius:12px;background:var(--line)}
+.btns .ok{background:var(--acc);color:#111;font-weight:600}
+.foot{color:var(--mut);font-size:12px;text-align:center;margin-top:18px}
+.foot button{color:var(--acc);padding:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>İzlenme Takip</h1>
+  <div class="upd" id="upd"></div>
+</header>
+<div class="total" id="total"></div>
+<div id="list"></div>
+<div class="foot"><button id="refresh">Yenile</button> · Sayıya dokun, elle gir/düzelt</div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <div id="dt" style="font-weight:600"></div>
+    <div id="dh" style="color:var(--mut);font-size:13px;margin-top:2px"></div>
+    <input id="di" inputmode="numeric" placeholder="Toplam izlenme" autocomplete="off">
+    <div class="btns">
+      <button value="cancel">Vazgeç</button>
+      <button value="ok" class="ok" id="dok">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const PLAT = {
+  youtube:{n:"YouTube",c:"var(--yt)"},
+  instagram:{n:"Instagram",c:"var(--ig)"},
+  tiktok:{n:"TikTok",c:"var(--tt)"}
+};
+const LS = "izlenme.manual.v1";
+const manual = JSON.parse(localStorage.getItem(LS) || "{}");
+const save = () => localStorage.setItem(LS, JSON.stringify(manual));
+const today = () => new Date().toISOString().slice(0,10);
+const fmt = n => new Intl.NumberFormat("tr-TR",{notation:n>=10000?"compact":"standard",maximumFractionDigits:1}).format(n);
+
+let cfg, stats;
+
+async function load(){
+  cfg = await (await fetch("channels.json",{cache:"no-store"})).json();
+  try { stats = await (await fetch("data/stats.json",{cache:"no-store"})).json(); }
+  catch { stats = {updated:null,accounts:{}}; }
+  render();
+}
+
+// Bir hesap için {views, delta, label, auto} döndürür
+function get(key){
+  const a = stats.accounts[key], m = manual[key];
+  const mh = m?.history || [];
+  if (a && a.views != null && (!m || a.at?.slice(0,10) > m.history.at(-1).d)) {
+    const h = a.history || [];
+    const delta = h.length > 1 ? h.at(-1).v - h.at(-2).v : null;
+    return {views:a.views, delta, label:a.label, auto:true};
+  }
+  if (m && mh.length) {
+    const delta = mh.length > 1 ? mh.at(-1).v - mh.at(-2).v : null;
+    return {views:mh.at(-1).v, delta, label:"elle girildi", auto:false};
+  }
+  return null;
+}
+
+function render(){
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  let grand = 0, grandD = 0, hasD = false;
+  const perPlat = {youtube:0,instagram:0,tiktok:0};
+
+  for (const ch of cfg.channels) {
+    let sum = 0;
+    const card = document.createElement("div"); card.className = "card";
+    let rows = "";
+    for (const p of Object.keys(PLAT)) {
+      const acc = ch.accounts[p];
+      if (!acc || !(acc.handle || acc.username)) continue;
+      const key = `${ch.id}.${p}`, g = get(key);
+      if (g) { sum += g.views; perPlat[p] += g.views; if (g.delta != null) { grandD += g.delta; hasD = true; } }
+      const who = acc.handle ? "@"+acc.handle : "@"+acc.username;
+      rows += `<button class="row" data-key="${key}" data-t="${ch.name} · ${PLAT[p].n}">
+        <span class="dot" style="background:${PLAT[p].c}"></span>
+        <span class="nm">${PLAT[p].n}${g ? `<span class="tag">${g.auto ? "otomatik" : "elle"}</span>` : ""}<small>${who}${g ? " · " + g.label : ""}</small></span>
+        <span class="v ${g?"":"none"}">${g ? fmt(g.views) + (g.delta ? `<small>${g.delta>0?"+":""}${fmt(g.delta)}</small>` : "") : "Giriş yap"}</span>
+      </button>`;
+    }
+    grand += sum;
+    card.innerHTML = `<h2>${ch.name}<span>${fmt(sum)}</span></h2>${rows}`;
+    list.appendChild(card);
+  }
+
+  document.getElementById("total").innerHTML =
+    `<small>Tüm kanallar · toplam izlenme</small><b>${fmt(grand)}</b>` +
+    (hasD && grandD ? `<span class="d">${grandD>0?"+":""}${fmt(grandD)}</span>` : "") +
+    `<div class="pf">${Object.keys(PLAT).map(p=>`<i style="color:${PLAT[p].c}">● ${PLAT[p].n} ${fmt(perPlat[p])}</i>`).join("")}</div>`;
+  document.getElementById("upd").textContent = stats.updated
+    ? "Güncelleme\n" + new Date(stats.updated).toLocaleString("tr-TR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})
+    : "Henüz otomatik veri yok";
+}
+
+// elle giriş
+const dlg = document.getElementById("dlg"), di = document.getElementById("di");
+let curKey = null;
+document.getElementById("list").addEventListener("click", e => {
+  const r = e.target.closest(".row"); if (!r) return;
+  curKey = r.dataset.key;
+  document.getElementById("dt").textContent = r.dataset.t;
+  const g = get(curKey);
+  document.getElementById("dh").textContent = g?.auto
+    ? "Bu sayı otomatik geliyor. Elle girersen, yeni otomatik veri gelene kadar bu geçerli olur."
+    : "Hesabın toplam izlenme sayısını gir.";
+  di.value = g && !g.auto ? g.views : "";
+  dlg.showModal(); di.focus();
+});
+dlg.addEventListener("close", () => {
+  if (dlg.returnValue !== "ok") return;
+  const v = parseInt(di.value.replace(/\D/g,""), 10);
+  if (isNaN(v)) return;
+  const m = manual[curKey] ||= {history:[]};
+  m.history = m.history.filter(h => h.d !== today());
+  m.history.push({d:today(), v});
+  m.history = m.history.slice(-400);
+  save(); render();
+});
+document.getElementById("refresh").onclick = load;
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+load();
+</script>
+</body>
+</html>
