@@ -1,7 +1,7 @@
 name: Sayıları güncelle
 on:
   schedule:
-    - cron: "17 5 * * *"   # her gün 08:17 (Türkiye)
+    - cron: "3 * * * *"   # her saat başı
   workflow_dispatch:
 permissions:
   contents: write
